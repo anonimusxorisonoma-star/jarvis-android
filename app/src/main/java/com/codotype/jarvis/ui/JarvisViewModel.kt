@@ -57,6 +57,9 @@ class JarvisViewModel(private val app: Application) : ViewModel() {
     private val recorder = AudioRecorder()
     private val store = ConversationStore(File(app.filesDir, "conversation.json"))
 
+    // Load native libraries before UiState reads NativeLoader.llmAvailable.
+    private val nativeEnginesLoaded = NativeLoader.load()
+
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
