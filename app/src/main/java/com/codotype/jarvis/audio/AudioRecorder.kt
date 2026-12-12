@@ -18,7 +18,9 @@ class AudioRecorder {
 
     private val sampleRate = 16_000
     private var record: AudioRecord? = null
-    private var recording = false
+    @Volatile private var recording = false
+    private var captureThread: Thread? = null
+    private val captured = ArrayList<Short>()
 
     private val _amplitude = MutableStateFlow(0f)
     val amplitude: StateFlow<Float> = _amplitude.asStateFlow()
@@ -47,27 +49,34 @@ class AudioRecorder {
         record = rec
         recording = true
         rec.startRecording()
+        synchronized(captured) { captured.clear() }
+        captureThread = Thread({
+            val buf = ShortArray(2048)
+            while (recording) {
+                val n = rec.read(buf, 0, buf.size)
+                if (n > 0) {
+                    synchronized(captured) {
+                        for (i in 0 until n) captured.add(buf[i])
+                    }
+                    updateAmplitude(buf.copyOf(n))
+                } else if (n < 0) break
+            }
+        }, "JarvisAudioCapture").also { it.start() }
     }
 
-    /** Stops recording and returns the captured audio as float PCM in [-1, 1]. */
+    /** Stops the active capture loop and returns all samples recorded while speaking. */
     fun stop(): FloatArray {
         val rec = record ?: return FloatArray(0)
         recording = false
         runCatching { rec.stop() }
-
-        val out = ArrayList<Short>(sampleRate * 4)
-        val buf = ShortArray(2048)
-        while (true) {
-            val n = rec.read(buf, 0, buf.size)
-            if (n <= 0) break
-            for (i in 0 until n) out.add(buf[i])
-        }
-        rec.release()
+        runCatching { captureThread?.join(1500) }
+        captureThread = null
+        runCatching { rec.release() }
         record = null
         _amplitude.value = 0f
-
-        val samples = FloatArray(out.size)
-        for (i in out.indices) samples[i] = out[i] / 32768f
+        val samples = synchronized(captured) {
+            FloatArray(captured.size) { i -> captured[i] / 32768f }.also { captured.clear() }
+        }
         return samples
     }
 
@@ -83,7 +92,10 @@ class AudioRecorder {
     fun cancel() {
         recording = false
         runCatching { record?.stop() }
+        runCatching { captureThread?.join(1500) }
+        captureThread = null
         runCatching { record?.release() }
+        synchronized(captured) { captured.clear() }
         record = null
         _amplitude.value = 0f
     }
