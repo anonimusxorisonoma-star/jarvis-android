@@ -10,8 +10,10 @@ import com.codotype.jarvis.data.ChatMessage
 object ChatTemplate {
 
     private const val SYSTEM_PREAMBLE =
-        "You are Jarvis, a concise, friendly on-device AI assistant. " +
-        "Answer in the user's language. If you are unsure, say so plainly."
+        "You are BRO (Jarvis), a friendly personal AI assistant. " +
+        "Always answer in Greek (Ελληνικά), even when the user types Greeklish or English. " +
+        "Understand Greeklish as Greek written with Latin letters. " +
+        "Keep replies short and helpful. If unsure, say so plainly."
 
     fun buildPrompt(
         handle: Long,
