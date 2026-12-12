@@ -43,7 +43,10 @@ data class UiState(
     val error: String? = null
 ) {
     val hasLlm: Boolean get() = ModelCatalog.defaultLlm.id in downloadedIds
-    val hasStt: Boolean get() = ModelCatalog.defaultStt.id in downloadedIds
+    // Any downloaded speech-recognition model satisfies setup (including multilingual Whisper).
+    val hasStt: Boolean get() = downloadedIds.any { id ->
+        ModelCatalog.byId(id)?.kind == com.codotype.jarvis.model.ModelKind.STT
+    }
     val ready: Boolean get() = hasLlm && hasStt && llmState is LlmState.Ready
 }
 
@@ -89,8 +92,14 @@ class JarvisViewModel(private val app: Application) : ViewModel() {
             llm.load(spec, repo.fileFor(spec).absolutePath)
             _ui.update { it.copy(activeLlmId = spec.id, showSetup = !(it.hasStt)) }
         }
-        val stt = ModelCatalog.defaultStt
-        if (repo.isDownloaded(stt) && !whisper.isReady) {
+        // Prefer the multilingual model when it is already downloaded; otherwise
+        // use the default English model or another available STT model.
+        val stt = listOf(ModelCatalog.whisperTinyMulti, ModelCatalog.defaultStt)
+            .firstOrNull { repo.isDownloaded(it) }
+            ?: ModelCatalog.all.firstOrNull {
+                it.kind == com.codotype.jarvis.model.ModelKind.STT && repo.isDownloaded(it)
+            }
+        if (stt != null && !whisper.isReady) {
             whisper.load(repo.fileFor(stt).absolutePath)
         }
         observeLlm()
